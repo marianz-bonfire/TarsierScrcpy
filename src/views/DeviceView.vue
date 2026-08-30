@@ -219,7 +219,7 @@ const handleAddDevice = () => {
         max-height="22"
         class="flex-shrink-0"
       />
-      <span class="brand-name">PANDASCRCPY</span>
+      <span class="brand-name">Tarsier Scrcpy</span>
       <div class="bar-devices">
         <PairedDevices
           ref="pairedDevicesRef"

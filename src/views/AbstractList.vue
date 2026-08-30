@@ -2,7 +2,7 @@
   <div class="welcome">
     <div class="welcome-inner">
       <v-img :src="logo" width="40" height="40" class="mb-3" contain alt="" />
-      <p class="brand-label">PANDASCRCPY</p>
+      <p class="brand-label">Tarsier Scrcpy</p>
 
       <p class="welcome-hint">After connecting the device, you can control it on the left side</p>
 
