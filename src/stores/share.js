@@ -5,8 +5,6 @@ import { computed, ref, watch } from 'vue';
 import { useMirrorStore } from './mirror';
 import { useUiStore } from './ui';
 
-const FRAME_RATE = 30;
-
 /** Shares the mirrored screen with other browsers over WebRTC. */
 export const useShareStore = defineStore('share', () => {
   const mirror = useMirrorStore();
@@ -49,7 +47,7 @@ export const useShareStore = defineStore('share', () => {
     status.value = 'starting';
     try {
       const { default: Peer } = await import('peerjs');
-      stream = mirror.session.canvas.captureStream(FRAME_RATE);
+      stream = mirror.session.captureStream();
       await new Promise((resolve, reject) => {
         peer = new Peer(generateShareId(), PEER_OPTIONS);
         peer.on('open', resolve);
@@ -94,9 +92,15 @@ export const useShareStore = defineStore('share', () => {
       viewerCount.value = viewers.size;
       connection.send({ type: 'control', allowed: allowControl.value });
       viewer.call = peer.call(connection.peer, stream);
-      // A still screen sends no frames, so request one for the new viewer.
-      viewer.call.on('stream', () => mirror.session?.refresh());
-      setTimeout(() => mirror.session?.refresh(), 1500);
+      // A still screen sends no frames, so request some once the video link is open,
+      // which can take seconds. The later ones let the picture sharpen.
+      const link = viewer.call.peerConnection;
+      link.addEventListener('connectionstatechange', () => {
+        if (link.connectionState !== 'connected') return;
+        for (const delay of [0, 1000, 3000, 7000]) {
+          setTimeout(() => viewers.has(connection) && mirror.session?.refresh(), delay);
+        }
+      });
     });
 
     connection.on('data', (data) => {
@@ -134,7 +138,7 @@ export const useShareStore = defineStore('share', () => {
 
   function replaceStream() {
     stream?.getTracks().forEach((track) => track.stop());
-    stream = mirror.session.canvas.captureStream(FRAME_RATE);
+    stream = mirror.session.captureStream();
     const [track] = stream.getVideoTracks();
     for (const { call } of viewers.values()) {
       call?.peerConnection

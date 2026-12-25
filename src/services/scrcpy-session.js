@@ -32,6 +32,7 @@ const DOWNLOAD_LIMIT = 60_000;
 const COPY_LIMIT = 30_000;
 const START_LIMIT = 15_000;
 const CLOSE_LIMIT = 3_000;
+const CAPTURE_FRAME_RATE = 30;
 
 /** Some phones never answer on the usual connection or while capturing sound, so try without. */
 const ATTEMPTS = [
@@ -87,6 +88,8 @@ export class ScrcpySession {
   #player;
   #recorder;
   #keyboard;
+  /** Receives a copy of every frame while the screen is shared. */
+  #frameWriter;
   #stopped = false;
   #muted = false;
   #log = [];
@@ -241,6 +244,11 @@ export class ScrcpySession {
     const renderer = WebGLVideoFrameRenderer.isSupported
       ? new WebGLVideoFrameRenderer(this.canvas, true)
       : new BitmapVideoFrameRenderer(this.canvas);
+    const draw = renderer.draw.bind(renderer);
+    renderer.draw = (frame) => {
+      this.#copyFrame(frame);
+      return draw(frame);
+    };
     this.#decoder = new WebCodecsVideoDecoder({ codec, renderer });
     this.#recorder = new Recorder({ codec, onFile: this.#events.onRecording });
 
@@ -262,6 +270,18 @@ export class ScrcpySession {
       )
       .pipeTo(this.#decoder.writable)
       .catch((error) => this.#handleEnd(error));
+  }
+
+  #copyFrame(frame) {
+    const writer = this.#frameWriter;
+    // Skip frames that the stream cannot take yet.
+    if (!writer || writer.desiredSize <= 0) return;
+    // Real time, because the phone's own timestamps start over on every refresh.
+    const copy = new VideoFrame(frame, { timestamp: Math.round(performance.now() * 1000) });
+    writer.write(copy).catch(() => {
+      copy.close();
+      if (this.#frameWriter === writer) this.#frameWriter = undefined;
+    });
   }
 
   async #startAudio(audio) {
@@ -377,6 +397,19 @@ export class ScrcpySession {
 
   screenshot() {
     return this.#decoder?.snapshot();
+  }
+
+  /** The picture as a live stream. */
+  captureStream() {
+    // Capturing the canvas pauses while the tab is in the background, so it is only the fallback.
+    if (!('MediaStreamTrackGenerator' in window)) {
+      return this.canvas.captureStream(CAPTURE_FRAME_RATE);
+    }
+    const track = new window.MediaStreamTrackGenerator({ kind: 'video' });
+    // On a slow connection, lose frames before readable text.
+    track.contentHint = 'detail';
+    this.#frameWriter = track.writable.getWriter();
+    return new MediaStream([track]);
   }
 
   async startRecording() {

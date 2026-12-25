@@ -2,6 +2,11 @@ import { PEER_OPTIONS } from '@/services/peer';
 import { onScopeDispose, ref, shallowRef } from 'vue';
 
 const TIMEOUT = 30_000;
+/** A lost message leaves an attempt waiting forever, so the first one is cut short. */
+const FIRST_ATTEMPT = 10_000;
+const RETRY_DELAY = 1000;
+/** Failures of the network rather than of the share, so worth another attempt. */
+const TEMPORARY = ['network', 'server-error', 'socket-error', 'socket-closed'];
 
 const ERRORS = {
   'peer-unavailable': 'This share was not found. It may have ended, or the code is wrong.',
@@ -36,10 +41,14 @@ export function useViewer() {
     close();
     status.value = 'connecting';
     const { default: Peer } = await import('peerjs');
-    if (status.value !== 'connecting') return;
+    if (status.value !== 'connecting' || peer) return;
+    attempt(Peer, shareId, Date.now() + TIMEOUT, FIRST_ATTEMPT);
+  }
 
+  function attempt(Peer, shareId, deadline, limit) {
     const active = new Peer(PEER_OPTIONS);
     peer = active;
+    connection = null;
     // Events from an abandoned attempt must not disturb the current one.
     const ifActive =
       (handler) =>
@@ -47,9 +56,22 @@ export function useViewer() {
         if (peer === active) handler(...args);
       };
 
+    const retry = (delay, message) => {
+      clearTimeout(timer);
+      if (Date.now() + delay >= deadline) return close(message);
+      timer = setTimeout(
+        ifActive(() => {
+          // Replace the peer first, so that events from closing the old one are ignored.
+          attempt(Peer, shareId, deadline, deadline - Date.now());
+          active.destroy();
+        }),
+        delay
+      );
+    };
+
     timer = setTimeout(
-      ifActive(() => close('The connection timed out. Check the code and try again.')),
-      TIMEOUT
+      ifActive(() => retry(0, 'The connection timed out. Check the code and try again.')),
+      limit
     );
 
     active.on(
@@ -85,7 +107,10 @@ export function useViewer() {
       'error',
       ifActive((reason) => {
         // Once video flows, losing the signalling server is harmless.
-        if (status.value === 'connecting') close(ERRORS[reason.type] ?? reason.message);
+        if (status.value !== 'connecting') return;
+        const message = ERRORS[reason.type] ?? reason.message;
+        if (TEMPORARY.includes(reason.type)) retry(RETRY_DELAY, message);
+        else close(message);
       })
     );
   }

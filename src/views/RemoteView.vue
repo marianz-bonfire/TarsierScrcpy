@@ -13,6 +13,7 @@ const { status, error, stream, canControl, connect, disconnect, send } = useView
 
 const input = ref(props.initialId);
 const video = ref(null);
+const hasPicture = ref(false);
 const shareId = computed(() => parseShareInput(input.value));
 
 const submit = () => shareId.value && connect(shareId.value);
@@ -21,7 +22,9 @@ onMounted(submit);
 watch(
   [stream, video],
   ([media, element]) => {
-    if (element) element.srcObject = media;
+    if (!element) return;
+    hasPicture.value = false;
+    element.srcObject = media;
   },
   { flush: 'post' }
 );
@@ -83,6 +86,7 @@ const keys = [
         playsinline
         :class="{ controllable: canControl }"
         aria-label="Shared device screen"
+        @loadeddata="hasPicture = true"
         @pointerdown="onPointer"
         @pointermove="onPointer"
         @pointerup="onPointer"
@@ -90,6 +94,10 @@ const keys = [
         @lostpointercapture="onPointer"
         @contextmenu.prevent
       />
+      <div v-if="!hasPicture" class="waiting" role="status">
+        <v-progress-circular indeterminate size="36" width="3" />
+        Waiting for the picture
+      </div>
       <div v-if="canControl" class="keys">
         <v-btn
           v-for="item in keys"
@@ -133,7 +141,20 @@ const keys = [
   height: 100dvh;
 }
 
+.waiting {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: #e8f0f0;
+  pointer-events: none;
+}
+
 .viewer {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
