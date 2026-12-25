@@ -9,9 +9,67 @@
     <link rel="apple-touch-icon" href="/icon-192.png">
     <link rel="manifest" href="/site.webmanifest">
     <title>TarsierScrcpy</title>
+    <!-- Shown until the app starts. Inline so it appears before anything else downloads. -->
+    <style>
+      :root {
+        --splash-bg: #f3f6f6;
+        --splash-text: #334747;
+      }
+      :root[data-splash='dark'] {
+        --splash-bg: #0b1214;
+        --splash-text: #c4d3d3;
+      }
+      body {
+        margin: 0;
+        background: var(--splash-bg);
+      }
+      .splash {
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 16px;
+        height: 100vh;
+        color: var(--splash-text);
+        font: 16px system-ui, sans-serif;
+      }
+      .splash p {
+        margin: 0;
+      }
+    </style>
+    <script>
+      (() => {
+        let theme;
+        try {
+          theme = JSON.parse(localStorage.getItem('tarsier-settings'))?.theme;
+        } catch {
+          // Fall back to the system theme.
+        }
+        const dark =
+          theme === 'dark' ||
+          (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.splash = dark ? 'dark' : 'light';
+
+        // A script or stylesheet that cannot be downloaded only reports to a capturing listener.
+        addEventListener(
+          'error',
+          ({ target }) => {
+            const text = document.querySelector('.splash p');
+            if (text && (target.tagName === 'SCRIPT' || target.rel === 'stylesheet')) {
+              text.textContent = 'Could not load the app. Check your connection and reload the page.';
+            }
+          },
+          true
+        );
+      })();
+    </script>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="splash">
+        <img src="/logo.svg" width="72" height="72" alt="">
+        <p role="status">Loading TarsierScrcpy…</p>
+      </div>
+    </div>
     <noscript>TarsierScrcpy needs JavaScript to run.</noscript>
     <script type="module" src="/src/main.js"></script>
   </body>
