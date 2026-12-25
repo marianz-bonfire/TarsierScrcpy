@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="How to connect, mirror and manage Android devices with TarsierScrcpy.">
+    <title>TarsierScrcpy documentation</title>
+    <link rel="icon" type="image/svg+xml" href="../logo.svg">
+    <script>
+      // Same appearance as the app: its saved setting, or the system's.
+      (() => {
+        let theme;
+        try {
+          theme = JSON.parse(localStorage.getItem('tarsier-settings'))?.theme;
+        } catch {
+          // Use the system's.
+        }
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+    <link rel="stylesheet" href="docs.css">
+  </head>
+  <body>
+    <header class="top">
+      <img src="../logo.svg" width="30" height="30" alt="">
+      <strong>TarsierScrcpy documentation</strong>
+      <a class="button" href="../">Open the app</a>
+    </header>
+
+    <div class="page">
+      <nav aria-label="Contents">
+        <ul>
+          <li><a href="#requirements">What you need</a></li>
+          <li><a href="#usb">Connect by USB</a></li>
+          <li><a href="#wifi">Connect by Wi-Fi</a></li>
+          <li><a href="#screen">Screen and controls</a></li>
+          <li><a href="#overview">Overview</a></li>
+          <li><a href="#apps">Apps</a></li>
+          <li><a href="#files">Files</a></li>
+          <li><a href="#terminal">Terminal</a></li>
+          <li><a href="#logcat">Logcat</a></li>
+          <li><a href="#sharing">Share your screen</a></li>
+          <li><a href="#settings">Settings</a></li>
+          <li><a href="#problems">Fix a problem</a></li>
+          <li><a href="#privacy">Privacy</a></li>
+        </ul>
+      </nav>
+
+      <main>
+        <h1>Use your Android phone from the browser</h1>
+        <p class="intro">
+          See the phone's screen, control it with your mouse and keyboard, and manage its apps and files. No app is
+          installed on the phone.
+        </p>
+        <img class="shot" src="screenshots/overview.webp" width="1920" height="1200" alt="A connected phone: its screen on the left, device details on the right">
+
+        <h2 id="requirements">What you need</h2>
+        <ul>
+          <li>A computer with a recent version of Chrome, Edge or another Chromium browser. Firefox and Safari cannot reach USB devices.</li>
+          <li>A phone or tablet with Android 5 or later. Hearing its sound on the computer needs Android 11 or later.</li>
+          <li>A USB cable that carries data, not only power.</li>
+        </ul>
+
+        <h2 id="usb">Connect by USB</h2>
+        <img class="shot" src="screenshots/home.webp" width="1920" height="1200" loading="lazy" alt="The home screen with the Connect by USB and Connect by Wi-Fi buttons">
+        <ol>
+          <li>On the phone, open <strong>Settings</strong>, then <strong>About phone</strong>, and tap <strong>Build number</strong> seven times. This turns on Developer options.</li>
+          <li>Open <strong>Developer options</strong>, usually under <strong>System</strong>, and turn on <strong>USB debugging</strong>.</li>
+          <li>Plug the phone in and choose <strong>Connect by USB</strong>.</li>
+          <li>Pick the phone in the browser's list.</li>
+          <li>Unlock the phone, tick <strong>Always allow</strong> and tap <strong>Allow</strong>.</li>
+        </ol>
+        <p>Next time, pick the phone from the device menu at the top.</p>
+
+        <h2 id="wifi">Connect by Wi-Fi</h2>
+        <p>
+          Browsers cannot reach a phone on the network directly, so a small program, the bridge, runs on your computer.
+          It needs <a href="https://nodejs.org">Node.js</a> 22.12 or later and a copy of the
+          <a href="https://github.com/marianz-bonfire/TarsierScrcpy">project</a>.
+        </p>
+        <ol>
+          <li>
+            In the project folder, install once, then start the bridge. Keep it running.
+            <pre><code>npm install
+npm run bridge</code></pre>
+          </li>
+          <li>Connect the phone by USB and choose <strong>Go wireless</strong> in Overview. It stays on until the phone restarts.</li>
+          <li>Unplug the cable and pick the phone from the device menu, or choose <strong>Connect by Wi-Fi</strong> and enter its address.</li>
+        </ol>
+        <img class="shot" src="screenshots/wifi.webp" width="1920" height="1200" loading="lazy" alt="The Connect by Wi-Fi dialog with fields for the address and port">
+        <p>
+          The computer and the phone must be on the same network. The pairing-code <strong>Wireless debugging</strong>
+          option in Android 11 and later works differently and is not supported.
+        </p>
+
+        <h2 id="screen">Screen and controls</h2>
+        <p>Click the mirrored screen first to send it your keyboard.</p>
+        <div class="table">
+          <table>
+            <thead><tr><th>On the computer</th><th>On the phone</th></tr></thead>
+            <tbody>
+              <tr><td>Left click or touch</td><td>Tap and drag</td></tr>
+              <tr><td>Right click</td><td>Back</td></tr>
+              <tr><td>Middle click</td><td>Home</td></tr>
+              <tr><td>Wheel</td><td>Scroll</td></tr>
+              <tr><td>Ctrl+V or Cmd+V</td><td>Paste text from the computer</td></tr>
+              <tr><td>Drop an APK on the screen</td><td>Install it</td></tr>
+              <tr><td>Drop any other file on the screen</td><td>Copy it to the Download folder</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>The bar next to the screen has these buttons, from top to bottom:</p>
+        <ul>
+          <li><strong>Back, Home, Recent apps</strong></li>
+          <li><strong>Screenshot</strong> saves a PNG. <strong>Record</strong> saves an MKV video with sound when you stop. <strong>Full screen</strong> enlarges the phone.</li>
+          <li><strong>Volume up and down</strong>, and a button that mutes the sound on this computer only.</li>
+          <li><strong>Rotate</strong>, <strong>Notifications</strong>, <strong>Turn off the phone display</strong> (mirroring goes on) and the <strong>Power button</strong>.</li>
+          <li>The last button restarts mirroring, or restarts and shuts down the phone.</li>
+        </ul>
+
+        <h2 id="overview">Overview</h2>
+        <p>
+          Battery, memory, storage, and details of the device and its Android version. The buttons under
+          <strong>Open on the phone</strong> jump to common settings pages.
+        </p>
+
+        <h2 id="apps">Apps</h2>
+        <img class="shot" src="screenshots/apps-grid.webp" width="1920" height="1200" loading="lazy" alt="Apps as a grid of icons">
+        <p>
+          Search by name or package, and use the filter to switch between installed, system and disabled apps. The
+          button next to Refresh switches between a grid and a list.
+        </p>
+        <img class="shot" src="screenshots/apps-list.webp" width="1920" height="1200" loading="lazy" alt="Apps as a list, with the actions menu open">
+        <ul>
+          <li>Click an icon in the grid, or the open button in the list, to start the app on the phone.</li>
+          <li>Right-click an app, or use its menu, to force stop it, save its APK, disable it, clear its data or uninstall it.</li>
+        </ul>
+        <h3>Install an app</h3>
+        <p>Choose <strong>Install APK</strong> and pick the file. If the app comes as several APK files, choose all of them together.</p>
+        <img class="shot" src="screenshots/install.webp" width="1920" height="1200" loading="lazy" alt="The Install an app dialog">
+
+        <h2 id="files">Files</h2>
+        <img class="shot" src="screenshots/files.webp" width="1920" height="1200" loading="lazy" alt="A folder on the phone with files of several types">
+        <p>
+          Click a folder to open it and a file to download it. Use the menu of an item to rename or delete it, and the
+          toolbar to upload files or create a folder. Deleting is permanent.
+        </p>
+
+        <h2 id="terminal">Terminal</h2>
+        <img class="shot" src="screenshots/terminal.webp" width="1920" height="1200" loading="lazy" alt="The terminal running shell commands on the phone">
+        <p>
+          A command line on the phone, the same as <code>adb shell</code>. It keeps running while you use the other tabs.
+          <strong>Restart</strong> opens a new one.
+        </p>
+
+        <h2 id="logcat">Logcat</h2>
+        <img class="shot" src="screenshots/logcat.webp" width="1920" height="1200" loading="lazy" alt="Live system log with levels in different colours">
+        <p>
+          The phone's live system log. Search by tag, message or process number, and hide everything below a level.
+          Scroll up to stop following new lines, and return to the end to follow again. You can also pause the log, clear
+          it, or save the lines you see to a text file.
+        </p>
+
+        <h2 id="sharing">Share your screen</h2>
+        <img class="shot" src="screenshots/share.webp" width="1920" height="1200" loading="lazy" alt="The sharing dialog with a link and a switch that lets viewers control the phone">
+        <ol>
+          <li>While mirroring, choose <strong>Share</strong> and send the link to someone you trust.</li>
+          <li>They open it in their browser. They need no phone, cable or account.</li>
+          <li>To let them use the phone, turn on <strong>Let viewers control the phone</strong>. It is off at first.</li>
+          <li>Choose <strong>Stop sharing</strong> when you are done. The link then stops working.</li>
+        </ol>
+        <p>
+          Anyone with the link can watch everything on the screen, including messages and passwords as they are typed.
+          To open a link someone sent you, use the cast button at the top, or the link itself.
+        </p>
+        <img class="shot" src="screenshots/watch.webp" width="1920" height="1200" loading="lazy" alt="The page a viewer sees">
+
+        <h2 id="settings">Settings</h2>
+        <img class="shot" src="screenshots/settings.webp" width="1920" height="1200" loading="lazy" alt="The Settings dialog">
+        <p>
+          If the picture stutters, lower <strong>Longest side</strong>, <strong>Frame rate limit</strong> or
+          <strong>Bit rate</strong>. Video changes apply when you close the dialog, and mirroring restarts for a moment.
+        </p>
+
+        <h2 id="problems">Fix a problem</h2>
+        <h3>The device is in use by another program</h3>
+        <p>
+          Only one program can use the phone's debugging connection. Close Android Studio and other phone tools, and any
+          other tab with TarsierScrcpy. Then stop the ADB server and connect again:
+        </p>
+        <pre><code>adb kill-server</code></pre>
+        <p>On Windows, if <code>adb</code> is not found, run this in PowerShell:</p>
+        <pre><code>&amp; "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" kill-server</code></pre>
+        <h3>The phone is not in the browser's list</h3>
+        <p>Check that USB debugging is on, try another cable or USB port, and unlock the phone.</p>
+        <h3>Mirroring does not start</h3>
+        <p>
+          Unlock the phone and wait up to a minute while the app tries several ways to connect. If it fails, the message
+          shows what the phone reported. Choose <strong>Try again</strong>, or unplug the phone and reconnect.
+        </p>
+        <h3>There is a picture but no sound</h3>
+        <p>
+          Sound needs Android 11 or later. On Android 11, unlock the phone before you connect. Also check that the sound
+          is not muted in the bar next to the screen.
+        </p>
+        <h3>The screen shows, but taps do nothing</h3>
+        <p>
+          Some phones, mainly Xiaomi, OPPO, Realme and Vivo, block this by default. In Developer options, look for
+          <strong>USB debugging (Security settings)</strong> or <strong>Disable permission monitoring</strong>, turn it
+          on, and restart the phone.
+        </p>
+        <h3>The wireless bridge is not running</h3>
+        <p>Run <code>npm run bridge</code> in the project folder and keep that window open.</p>
+        <h3>A viewer cannot connect to a shared screen</h3>
+        <p>Check that sharing is still on. Strict company or mobile networks can block the direct connection it needs.</p>
+
+        <h2 id="privacy">Privacy</h2>
+        <p>
+          The phone talks directly to your browser. Its screen, apps and files are not uploaded anywhere. When you share,
+          a public service introduces the two browsers to each other, and the video then goes from yours to the viewer's,
+          encrypted.
+        </p>
+        <p>
+          While it is connected, the app copies two small helper programs to the phone's temporary folder. They mirror the
+          screen and read app icons, and are deleted after use.
+        </p>
+      </main>
+    </div>
+  </body>
+</html>

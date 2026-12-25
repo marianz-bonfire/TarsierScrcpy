@@ -28,8 +28,9 @@ body,
   outline-offset: 2px;
 }
 
-/* Fields draw their own focus outline. */
-.v-field :focus-visible {
+/* Fields draw their own focus outline, and dialogs only pass focus on to their content. */
+.v-field :focus-visible,
+.v-overlay__content:focus-visible {
   outline: none;
 }
 

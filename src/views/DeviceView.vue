@@ -8,7 +8,7 @@ import WelcomePanel from '@/components/WelcomePanel.vue';
 import WirelessDialog from '@/components/WirelessDialog.vue';
 import { useDeviceStore } from '@/stores/device';
 import { useMirrorStore } from '@/stores/mirror';
-import { mdiCast, mdiCogOutline, mdiDockRight } from '@mdi/js';
+import { mdiCast, mdiCogOutline, mdiDockRight, mdiHelpCircleOutline } from '@mdi/js';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useDisplay } from 'vuetify';
 
@@ -17,6 +17,8 @@ defineEmits(['open-remote']);
 const device = useDeviceStore();
 const mirror = useMirrorStore();
 const { width: windowWidth } = useDisplay();
+/** Opens in a new tab, so reading it never interrupts mirroring. */
+const docsUrl = `${import.meta.env.BASE_URL}docs/index.html`;
 const logo = `${import.meta.env.BASE_URL}logo.svg`;
 
 const showSettings = ref(false);
@@ -92,6 +94,16 @@ onUnmounted(() => window.removeEventListener('beforeunload', warnBeforeUnload));
         aria-label="Settings"
         @click="showSettings = true"
       />
+      <v-btn
+        :icon="mdiHelpCircleOutline"
+        :href="docsUrl"
+        target="_blank"
+        variant="text"
+        size="small"
+        class="help"
+        title="Help"
+        aria-label="Help (opens in a new tab)"
+      />
     </div>
   </v-app-bar>
 
@@ -139,6 +151,11 @@ onUnmounted(() => window.removeEventListener('beforeunload', warnBeforeUnload));
   gap: 8px;
   min-width: 0;
   padding: 0 16px;
+}
+
+/* A link button gets smaller text, and so a smaller icon, than the real buttons beside it. */
+.help {
+  font-size: 1rem;
 }
 
 .brand {
