@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="TarsierScrcpy">
+  <rect width="64" height="64" rx="15" fill="#0f766e"/>
+  <path d="M15 28C7 25 5 15 9 10c7 0 13 5 15 11zM49 28c8-3 10-13 6-18-7 0-13 5-15 11z" fill="#e9b98a"/>
+  <path d="M15.500 23.500c-4-2-5-6-4-9.500 4 1 7 4 8 7zM48.500 23.500c4-2 5-6 4-9.500-4 1-7 4-8 7z" fill="#b97a4b"/>
+  <path d="M32 14c13 0 21 8 21 19 0 13-10 22-21 22S11 46 11 33c0-11 8-19 21-19z" fill="#e9b98a"/>
+  <circle cx="22" cy="32" r="10.500" fill="#fff7e6"/>
+  <circle cx="42" cy="32" r="10.500" fill="#fff7e6"/>
+  <circle cx="22" cy="32" r="8.500" fill="#f59e0b"/>
+  <circle cx="42" cy="32" r="8.500" fill="#f59e0b"/>
+  <circle cx="22.500" cy="32" r="4.800" fill="#1c1917"/>
+  <circle cx="41.500" cy="32" r="4.800" fill="#1c1917"/>
+  <circle cx="24.500" cy="30" r="1.600" fill="#fff"/>
+  <circle cx="43.500" cy="30" r="1.600" fill="#fff"/>
+  <path d="M29.500 42h5L32 45z" fill="#7c4a2a"/>
+  <path d="M27 48c3 2.500 7 2.500 10 0" fill="none" stroke="#7c4a2a" stroke-width="1.800" stroke-linecap="round"/>
+</svg>

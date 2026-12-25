@@ -1,687 +1,211 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
-import { useDisplay } from "vuetify";
-import logo from "../assets/logo.svg";
-import AppManager from "../components/Device/AppManager.vue";
-import DeviceInfo from "../components/Device/DeviceInfo.vue";
-import DeviceLogcat from "../components/Device/DeviceLogcat.vue";
-import DeviceShell from "../components/Device/DeviceShell.vue";
-import NavigationBar from "../components/Device/NavigationBar.vue";
-import PairedDevices from "../components/Device/PairedDevices.vue";
-import VideoContainer from "../components/Device/VideoContainer.vue";
-import ShareButton from '../components/Remote/ShareButton.vue';
-import state from "../components/Scrcpy/scrcpy-state";
-import AbstractList from "./AbstractList.vue";
+import DeviceMenu from '@/components/DeviceMenu.vue';
+import DeviceScreen from '@/components/DeviceScreen.vue';
+import DeviceTools from '@/components/DeviceTools.vue';
+import SettingsDialog from '@/components/SettingsDialog.vue';
+import ShareButton from '@/components/ShareButton.vue';
+import WelcomePanel from '@/components/WelcomePanel.vue';
+import WirelessDialog from '@/components/WirelessDialog.vue';
+import { useDeviceStore } from '@/stores/device';
+import { useMirrorStore } from '@/stores/mirror';
+import { mdiCast, mdiCogOutline, mdiDockRight } from '@mdi/js';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useDisplay } from 'vuetify';
 
-const { width } = useDisplay();
-/** Whether wide screen has the condition to display the right sidebar */
-const canShowRightPanel = computed(() => width.value >= 960);
-/** User manually collapsed the right toolbar */
-const rightPanelCollapsed = ref(false);
-/** Whether to actually display the right sidebar and divider */
-const layoutShowsRightPanel = computed(
-  () => canShowRightPanel.value && !rightPanelCollapsed.value
+defineEmits(['open-remote']);
+
+const device = useDeviceStore();
+const mirror = useMirrorStore();
+const { width: windowWidth } = useDisplay();
+const logo = `${import.meta.env.BASE_URL}logo.svg`;
+
+const showSettings = ref(false);
+const showWireless = ref(false);
+
+const wide = computed(() => windowWidth.value >= 960);
+const showTools = ref(true);
+/** On small screens only one side fits at a time. */
+const side = ref('screen');
+const screenVisible = computed(() => wide.value || side.value === 'screen');
+const toolsVisible = computed(() => (wide.value ? showTools.value : side.value === 'tools'));
+
+const MIN_SCREEN = 300;
+const MIN_TOOLS = 400;
+const screenWidth = ref(460);
+const layout = ref(null);
+const clampWidth = (value) =>
+  Math.max(MIN_SCREEN, Math.min(value, (layout.value?.clientWidth ?? 1200) - MIN_TOOLS));
+const screenStyle = computed(() =>
+  wide.value && toolsVisible.value ? { flex: `0 0 ${screenWidth.value}px` } : { flex: '1 1 0' }
 );
 
-const containerSize = ref({ width: 0, height: 0 });
-const userSetLeftPanelWidth = ref(560);
-const leftPanelWidth = computed(() => {
-  if (!layoutShowsRightPanel.value) {
-    return containerSize.value.width > 0 ? containerSize.value.width : width.value;
-  }
-  return userSetLeftPanelWidth.value;
+function resize(event) {
+  if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+  screenWidth.value = clampWidth(event.clientX - layout.value.getBoundingClientRect().left);
+}
+const nudge = (step) => {
+  screenWidth.value = clampWidth(screenWidth.value + step);
+};
+
+function warnBeforeUnload(event) {
+  if (mirror.recording) event.preventDefault();
+}
+
+onMounted(() => {
+  device.init();
+  window.addEventListener('beforeunload', warnBeforeUnload);
 });
-
-/** Use 100% width on small screens/single column to avoid column layout inline px and flex height chain breakage causing screen area height to be 0 */
-const leftPanelOuterStyle = computed(() => {
-  if (!layoutShowsRightPanel.value) {
-    return { width: "100%", boxSizing: "border-box" };
-  }
-  return { width: `${userSetLeftPanelWidth.value}px` };
-});
-
-const rightPanelWidth = computed(() =>
-  Math.max(300, containerSize.value.width - leftPanelWidth.value - 16)
-);
-const isResizing = ref(false);
-const startX = ref(0);
-const startWidth = ref(0);
-
-const deviceMeta = shallowRef(undefined);
-const connected = ref(false);
-const tab = ref(0);
-
-const isHorizontalLayout = computed(() => {
-  return containerSize.value.width > leftPanelWidth.value + 200;
-});
-
-const handleDisconnected = () => {
-  connected.value = false;
-  deviceMeta.value = undefined;
-};
-
-const onPairDevice = (device) => {
-  deviceMeta.value = device;
-};
-
-const handleConnectionStatus = async (status) => {
-  if (status) {
-    await ensureContainerSize();
-  }
-  connected.value = status;
-  if (!status) {
-    handleDisconnected();
-  }
-};
-
-const startResize = (e) => {
-  if (!layoutShowsRightPanel.value) return;
-  isResizing.value = true;
-  startX.value = e.clientX || e.touches[0].clientX;
-  startWidth.value = userSetLeftPanelWidth.value;
-  document.addEventListener("mousemove", resize);
-  document.addEventListener("touchmove", resize);
-  document.addEventListener("mouseup", stopResize);
-  document.addEventListener("touchend", stopResize);
-};
-
-const resize = (e) => {
-  if (!isResizing.value) return;
-  const clientX = e.clientX || e.touches[0]?.clientX;
-  const diff = clientX - startX.value;
-  userSetLeftPanelWidth.value = Math.max(
-    300,
-    Math.min(startWidth.value + diff, containerSize.value.width - 300)
-  );
-};
-
-const stopResize = () => {
-  isResizing.value = false;
-  document.removeEventListener("mousemove", resize);
-  document.removeEventListener("touchmove", resize);
-  document.removeEventListener("mouseup", stopResize);
-  document.removeEventListener("touchend", stopResize);
-};
-
-const containerRef = ref(null);
-const DeviceContainerRef = ref(null);
-const videoWrapperRef = ref(null);
-
-const containerDimensions = computed(() => {
-  /** Consistent with navigation column width + gap in `.device-container`, no extra horizontal padding */
-  const navColumnWidth = 56;
-  const videoNavGap = 4;
-  const canvasBorderTotal = 6;
-
-  return {
-    width:
-      leftPanelWidth.value - (navColumnWidth + videoNavGap + canvasBorderTotal),
-    height: containerSize.value.height - canvasBorderTotal,
-  };
-});
-
-watch(
-  () => containerDimensions.value,
-  (newDimensions) => {
-    if (videoWrapperRef.value) {
-      videoWrapperRef.value.style.width = `${newDimensions.width}px`;
-      videoWrapperRef.value.style.height = `${newDimensions.height}px`;
-      state.updateVideoContainer();
-    }
-  },
-  { immediate: true }
-);
-
-const updateContainerSize = () => {
-  if (containerRef.value) {
-    const rect = containerRef.value.getBoundingClientRect();
-    containerSize.value = {
-      width: rect.width,
-      height: rect.height,
-    };
-    if (videoWrapperRef.value) {
-      videoWrapperRef.value.style.width = `${containerDimensions.value.width}px`;
-      videoWrapperRef.value.style.height = `${containerDimensions.value.height}px`;
-      if (state.running) {
-        state.updateVideoContainer();
-      }
-    }
-  }
-};
-
-const ensureContainerSize = () => {
-  return new Promise(resolve => {
-    const checkSize = () => {
-      updateContainerSize();
-      if (containerSize.value.width > 0 && containerSize.value.height > 0) {
-        resolve();
-      } else {
-        requestAnimationFrame(checkSize);
-      }
-    };
-    checkSize();
-  });
-};
-
-onMounted(async () => {
-  await ensureContainerSize();
-  window.addEventListener('resize', updateContainerSize);
-});
-
-onUnmounted(() => {
-  stopResize();
-  window.removeEventListener("resize", updateContainerSize);
-});
-
-watch(
-  () => document.fullscreenElement,
-  (newValue) => {
-    if (!newValue) {
-      setTimeout(updateContainerSize, 100);
-    }
-  }
-);
-
-watch(width, (newWidth, oldWidth) => {
-  if (newWidth < 960 && oldWidth >= 960) {
-    userSetLeftPanelWidth.value = newWidth;
-  } else if (newWidth >= 960 && oldWidth < 960) {
-    userSetLeftPanelWidth.value = 450;
-  }
-});
-
-const tabs = [
-  { title: "Basic Information", icon: "mdi-information-outline", component: DeviceInfo },
-  { title: "App Manager", icon: "mdi-package-variant-closed", component: AppManager },
-  { title: "Terminal", icon: "mdi-console", component: DeviceShell },
-  { title: "Logcat", icon: "mdi-text-box-search-outline", component: DeviceLogcat },
-];
-
-const pairedDevicesRef = ref(null);
-
-const handleAddDevice = () => {
-  pairedDevicesRef.value?.handleAddDevice();
-};
+onUnmounted(() => window.removeEventListener('beforeunload', warnBeforeUnload));
 </script>
 
 <template>
-  <v-app-bar
-    flat
-    height="48"
-    color="surface"
-    class="top-bar"
-    app
-  >
+  <v-app-bar flat height="56" color="surface" class="bar">
     <div class="bar-inner">
-      <v-img
-        :src="logo"
-        max-width="22"
-        max-height="22"
-        class="flex-shrink-0"
-      />
-      <span class="brand-name">Tarsier Scrcpy</span>
-      <div class="bar-devices">
-        <PairedDevices
-          ref="pairedDevicesRef"
-          @pair-device="onPairDevice"
-          @update-connection-status="handleConnectionStatus"
-        />
-      </div>
-      <ShareButton v-if="connected" class="ml-1 flex-shrink-0" />
-      <slot name="remote-button" />
+      <img :src="logo" width="30" height="30" alt="" />
+      <span class="brand">TarsierScrcpy</span>
+      <DeviceMenu @add-wireless="showWireless = true" />
       <v-spacer />
+      <ShareButton v-if="mirror.running" />
       <v-btn
-        v-if="canShowRightPanel"
-        icon
+        :icon="mdiCast"
         variant="text"
         size="small"
-        color="secondary"
-        class="flex-shrink-0"
-        :title="rightPanelCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'"
-        @click="rightPanelCollapsed = !rightPanelCollapsed"
-      >
-        <v-icon size="20">
-          {{ rightPanelCollapsed ? 'mdi-chevron-double-left' : 'mdi-chevron-double-right' }}
-        </v-icon>
-      </v-btn>
+        title="Watch a shared screen"
+        aria-label="Watch a shared screen"
+        @click="$emit('open-remote')"
+      />
       <v-btn
-        icon
+        v-if="device.connected && wide"
+        :icon="mdiDockRight"
         variant="text"
         size="small"
-        color="secondary"
-        href="https://github.com/pandatestgrid/panda-web-scrcpy"
-        target="_blank"
-        rel="noopener noreferrer"
-        title="Source Code Repository"
-      >
-        <v-icon size="20">mdi-github</v-icon>
-      </v-btn>
-      <a
-        class="cta-btn d-none d-sm-inline-flex"
-        href="https://www.pandatest.net/device"
-        target="_blank"
-        rel="noopener noreferrer"
-        title="AI Assistant, Virtual Screen, Device Group Control, Script Recording Playback, Performance Testing, etc."
-      >
-        <v-icon size="14" class="mr-1">mdi-rocket-launch-outline</v-icon>
-        Enhanced Version · Free
-        <v-icon size="12" class="ml-1">mdi-arrow-top-right</v-icon>
-      </a>
+        :title="showTools ? 'Hide tools' : 'Show tools'"
+        :aria-label="showTools ? 'Hide tools' : 'Show tools'"
+        :aria-pressed="showTools"
+        @click="showTools = !showTools"
+      />
+      <v-btn
+        :icon="mdiCogOutline"
+        variant="text"
+        size="small"
+        title="Settings"
+        aria-label="Settings"
+        @click="showSettings = true"
+      />
     </div>
   </v-app-bar>
 
-  <v-main class="main-area">
-    <div
-      ref="containerRef"
-      class="layout"
-      :class="{ 'horizontal-layout': isHorizontalLayout }"
-    >
-      <div class="left-panel" :style="leftPanelOuterStyle">
-        <div class="panel-card">
-          <div class="panel-inner">
-            <div
-              v-if="connected"
-              ref="DeviceContainerRef"
-              class="device-container"
-            >
-              <div
-                ref="videoWrapperRef"
-                class="video-wrapper"
-                :style="{
-                  width: `${containerDimensions.width}px`,
-                  height: `${containerDimensions.height}px`
-                }"
-              >
-                <VideoContainer />
-              </div>
-              <div class="navigation-wrapper">
-                <NavigationBar />
-              </div>
-            </div>
-            <div v-else class="empty-state-wrap">
-              <div class="empty-state">
-                <div class="empty-state-icon">
-                  <v-progress-circular
-                    v-if="state.connecting"
-                    indeterminate
-                    color="primary"
-                    size="48"
-                    width="3"
-                  />
-                  <v-btn
-                    v-else
-                    icon
-                    size="56"
-                    color="primary"
-                    class="power-btn"
-                    @click="handleAddDevice"
-                  >
-                    <v-icon size="28">mdi-power</v-icon>
-                  </v-btn>
-                </div>
-                <p class="empty-state-title">
-                  {{ state.connecting ? 'Connecting...' : 'Connect Device' }}
-                </p>
-                <p class="empty-state-desc">
-                  {{ state.connecting ? 'Please wait for a moment...' : 'Make sure the device has USB debugging mode enabled' }}
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+  <v-main class="main">
+    <div v-if="device.connected" ref="layout" class="layout" :class="{ stacked: !wide }">
+      <section v-show="screenVisible" class="pane" :style="screenStyle" aria-label="Device screen">
+        <DeviceScreen />
+      </section>
       <div
-        v-if="layoutShowsRightPanel"
-        class="resizer"
-        @mousedown="startResize"
-        @touchstart="startResize"
+        v-if="wide && showTools"
+        class="divider"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the screen"
+        tabindex="0"
+        @pointerdown.prevent="$event.currentTarget.setPointerCapture($event.pointerId)"
+        @pointermove="resize"
+        @keydown.left.prevent="nudge(-24)"
+        @keydown.right.prevent="nudge(24)"
       />
-      <div
-        v-if="layoutShowsRightPanel"
-        class="right-panel"
-        :style="{ width: rightPanelWidth + 'px' }"
-      >
-        <div class="panel-card right-card">
-          <template v-if="connected">
-            <div class="tab-bar">
-              <button
-                v-for="(item, index) in tabs"
-                :key="index"
-                :class="['tab-item', { active: tab === index }]"
-                @click="tab = index"
-              >
-                <v-icon size="14">{{ item.icon }}</v-icon>
-                <span>{{ item.title }}</span>
-              </button>
-            </div>
-            <v-window v-model="tab" class="tab-content">
-              <v-window-item
-                v-for="(item, index) in tabs"
-                :key="index"
-                :value="index"
-              >
-                <component :is="item.component" :device-meta="deviceMeta" />
-              </v-window-item>
-            </v-window>
-          </template>
-          <template v-else>
-            <AbstractList />
-          </template>
-        </div>
-      </div>
+      <section v-show="toolsVisible" class="pane tools" aria-label="Device tools">
+        <DeviceTools :key="device.current.serial" />
+      </section>
+      <v-tabs v-if="!wide" v-model="side" grow color="primary" density="comfortable" class="sides">
+        <v-tab value="screen" class="text-none">Screen</v-tab>
+        <v-tab value="tools" class="text-none">Tools</v-tab>
+      </v-tabs>
     </div>
+    <WelcomePanel v-else @add-wireless="showWireless = true" />
   </v-main>
 
+  <SettingsDialog v-model="showSettings" />
+  <WirelessDialog v-model="showWireless" />
 </template>
 
-<style lang="scss" scoped>
-.top-bar {
-  border-bottom: 1px solid var(--border) !important;
+<style scoped>
+.bar {
+  border-bottom: 1px solid var(--line) !important;
 }
 
 .bar-inner {
   display: flex;
+  flex: 1;
   align-items: center;
-  flex-grow: 1;
   gap: 8px;
-  padding: 0 12px;
-  max-width: 100%;
-}
-
-.brand-name {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: rgba(24, 24, 27, 0.85);
-  white-space: nowrap;
-  user-select: none;
-}
-
-.bar-devices {
-  flex: 1 1 auto;
   min-width: 0;
+  padding: 0 16px;
 }
 
-.cta-btn {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 14px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #fff;
-  background: var(--cta-bg);
-  text-decoration: none;
-  white-space: nowrap;
-  transition: all 0.2s ease;
-  letter-spacing: 0.01em;
-  line-height: 1;
-
-  &:hover {
-    background: var(--cta-hover);
-    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
-    transform: translateY(-1px);
-  }
+.brand {
+  margin-right: 12px;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
-.main-area {
-  background: rgb(var(--v-theme-background));
+.main {
+  height: 100dvh;
 }
 
 .layout {
   display: flex;
-  height: calc(100vh - 48px);
-  overflow: hidden;
-
-  &.horizontal-layout {
-    flex-direction: row;
-  }
-}
-
-.left-panel {
-  min-width: 200px;
-  max-width: 100%;
-  overflow: hidden;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-.right-panel {
-  flex: 1 1 0;
-  min-width: 300px;
-  min-height: 0;
-  padding: 0 4px 6px 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.panel-card {
-  background: rgb(var(--v-theme-surface));
-  border: 1px solid var(--border);
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.panel-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
   height: 100%;
-  padding: 0;
-  box-sizing: border-box;
 }
 
-.right-card {
-  display: flex;
+.layout.stacked {
   flex-direction: column;
-  overflow: hidden;
 }
 
-.tab-bar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: stretch;
-  border-bottom: 1px solid var(--border);
+.sides {
+  flex: none;
+  border-top: 1px solid var(--line);
   background: rgb(var(--v-theme-surface));
-  height: 36px;
 }
 
-.tab-item {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 0 8px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  border: none;
-  background: none;
-  cursor: pointer;
-  position: relative;
-  transition: color 0.15s ease;
-  white-space: nowrap;
-
-  &:hover {
-    color: rgba(24, 24, 27, 0.85);
-    background: rgba(24, 24, 27, 0.03);
-  }
-
-  &.active {
-    color: rgb(var(--v-theme-primary));
-
-    &::after {
-      content: '';
-      position: absolute;
-      bottom: 0;
-      left: 16px;
-      right: 16px;
-      height: 2px;
-      background: rgb(var(--v-theme-primary));
-      
-    }
-  }
-}
-
-.tab-content {
-  position: relative;
-  flex: 1 1 0;
+.pane {
+  min-width: 0;
   min-height: 0;
-
-  :deep(.v-window__container) {
-    position: absolute !important;
-    inset: 0;
-  }
-
-  :deep(.v-window-item) {
-    height: 100%;
-    min-height: 0;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    padding: 0;
-    margin: 0;
-  }
-
-  :deep(.v-window-item > *) {
-    flex: 1 1 0;
-    min-height: 0;
-    min-width: 0;
-  }
 }
 
-.resizer {
-  flex-shrink: 0;
-  align-self: stretch;
-  width: 6px;
-  margin: 10px 0;
-  box-sizing: border-box;
+.tools {
+  flex: 1 1 0;
+  background: rgb(var(--v-theme-surface));
+}
+
+.divider {
+  position: relative;
+  flex: 0 0 9px;
   cursor: col-resize;
-  display: flex;
-  justify-content: center;
-  align-items: stretch;
-  user-select: none;
   touch-action: none;
-
-  &::before {
-    content: '';
-    width: 1px;
-    flex-shrink: 0;
-    background-color: var(--border-hover);
-    transition: width 0.12s ease, background-color 0.12s ease;
-  }
-
-  &:hover::before,
-  &:active::before {
-    width: 2px;
-    background-color: rgba(24, 24, 27, 0.22);
-  }
 }
 
-.empty-state-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
+.divider::after {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 1px;
+  background: var(--line);
+  content: '';
 }
 
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: rgb(var(--v-theme-background));
-  text-align: center;
-  gap: 8px;
-  width: 100%;
-  height: 100%;
+.divider:hover::after,
+.divider:focus-visible::after {
+  width: 3px;
+  background: rgb(var(--v-theme-primary));
 }
 
-.empty-state-icon {
-  margin-bottom: 8px;
-}
-
-.power-btn {
-  transition: box-shadow 0.2s ease;
-
-  &:hover {
-    box-shadow: 0 4px 16px rgba(24, 24, 27, 0.12);
-  }
-}
-
-.empty-state-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: rgba(24, 24, 27, 0.85);
-  margin: 0;
-}
-
-.empty-state-desc {
-  font-size: 13px;
-  color: var(--muted);
-  margin: 0;
-  max-width: 260px;
-}
-
-.device-container {
-  display: flex;
-  flex-direction: row;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  gap: 4px;
-  box-sizing: border-box;
-  background: transparent;
-}
-
-.video-wrapper {
-  position: relative;
-  flex: 1;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  background: transparent;
-  overflow: visible;
-  box-sizing: border-box;
-  transition: none !important;
-}
-
-.navigation-wrapper {
-  width: 56px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  background: transparent;
-}
-
-@media (max-width: 959px) {
-  .layout {
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .left-panel {
-    flex: 1 1 0;
-    min-height: 0;
-    max-width: 100%;
-    padding: 0;
-  }
-
-  .right-panel {
-    padding: 0 6px 10px;
-  }
-
-  .resizer {
+@media (max-width: 700px) {
+  .brand {
     display: none;
   }
-}
 
+  .bar-inner {
+    gap: 4px;
+    padding: 0 10px;
+  }
+}
 </style>
