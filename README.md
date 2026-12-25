@@ -1,82 +1,100 @@
-# PANDASCRCPY · Android Screen Mirroring & Control in Browser
-
-An open-source solution based on **WebUSB + scrcpy**: Use Chrome/Edge to USB-connect your Android device for low-latency mirroring, keyboard/mouse/touch control, recording, and remote viewing. **This repository contains the open-source core; the enhanced version (PANDAPERF) builds on this foundation with AI, multi-device control, and enterprise-grade performance capabilities, available for free.**
-
----
-
-## Online Experience (Open Source Version)
-
-1. Enable **USB Debugging** on your Android device and connect to computer via USB cable
-2. Open **Chrome or Edge** browser and visit:  
-   **[https://pandatestgrid.github.io/PandaScrcpy/](https://pandatestgrid.github.io/PandaScrcpy/)**
-3. Follow on-screen prompts to authorize WebUSB access, then connect for screen mirroring and control
-
-### Open Source Features Overview
-
-| Feature | Description |
-|---------|-------------|
-| Screen Mirroring | WebCodecs decoding, smooth and low-latency |
-| Touch / Keyboard / Mouse | Optimized focus and pointer tracking, reduced "stuck" issues |
-| Recording / Screenshot | Local recording and snapshots |
-| Remote Viewing | Share screen with another browser via PeerJS |
-| Device-side Tools | App management, Logcat, ADB Shell terminal, etc. |
-
-We recommend trying the **[Live Demo](https://pandatestgrid.github.io/panda-web-scrcpy/)** to see the real-time interface
-
----
-
-## Enhanced Version PANDAPERF (Free)
-
-**[→ Try Enhanced Version Now](https://www.pandatest.net/device)**  
-
-Building upon the open-source screen mirroring, the enhanced version targets **development debugging, multi-device testing, and performance analysis** with capabilities including:
-
-- **AI Assistant**: Multi-modal understanding + reasoning + **ADB execution loop** — describe tasks in natural language (like opening apps, searching, changing settings) and the assistant plans and executes them on the device
-- **Multi-device Control**: Multiple devices on one screen, batch management, ideal for compatibility testing and script validation
-- **Performance Workbench**: CPU / Memory / Network / GPU / Frame rate & stutter, battery monitoring with charts (timeline and multi-metric correlation)
-- **Script Recording & Playback**: Record operation sequences for regression testing and automation
-- **Virtual screens, screenshot timeline, visual comparison** and other enhanced features, continuously evolving
-
-### Enhanced Version Interface Preview
-
 <p align="center">
-  <img src="docs/images/pandaperf-full-workbench.png" alt="PANDAPERF Enhanced Version: Multi-device screen mirroring, AI assistant, performance curves and CPU core view" width="920" />
+  <img src="public/logo.svg" width="88" alt="TarsierScrcpy logo">
 </p>
 
-*Above: Three devices mirrored simultaneously, AI assistant dialog on the right, performance timeline at bottom (CPU / frame rate / memory and other metrics correlation) with CPU core view.*
+<h1 align="center">TarsierScrcpy</h1>
 
----
+<p align="center">Mirror, control and debug Android devices from your browser.</p>
 
-## Local Development (Open Source Version)
+TarsierScrcpy runs [scrcpy](https://github.com/Genymobile/scrcpy) in a web page. Nothing is installed on the phone, and its screen, apps and files stay between the phone and your browser unless you choose to share.
+
+**Open it: <https://marianz-bonfire.github.io/TarsierScrcpy/>**
+
+## Features
+
+| Area | What you can do |
+| --- | --- |
+| Screen | Low-latency H.264 or H.265 video, device sound, rotation, full screen, display off while mirroring |
+| Control | Mouse, touch, scroll, keyboard, two-way clipboard |
+| Capture | PNG screenshots and lossless-copy MKV recordings with sound |
+| Apps | Search, open, stop, disable, clear, uninstall, export, install (including split APKs) |
+| Files | Browse, upload, download, rename, delete, create folders |
+| Debugging | ADB shell, live Logcat with search and export, device details, restart menu |
+| Sharing | Send a link so others can watch in their browser, with optional control |
+| Connection | USB with automatic reconnect, or Wi-Fi through a small local bridge |
+
+## Requirements
+
+- Chrome, Edge or another Chromium browser on a computer. Firefox and Safari have no WebUSB.
+- Android 5 or later. Sound needs Android 11 or later.
+
+## Connect by USB
+
+1. On the phone, open **Settings > About phone** and tap **Build number** seven times.
+2. Turn on **USB debugging** in **Developer options**.
+3. Plug the phone in, open TarsierScrcpy and choose **Connect by USB**.
+4. Accept the debugging prompt on the phone.
+
+If the phone is reported as in use, another ADB program holds it. Close Android Studio or run `adb kill-server`.
+
+## Connect by Wi-Fi
+
+Browsers cannot open the raw network connections that ADB uses, so a small bridge runs on your computer:
 
 ```bash
 npm install
-npm run dev
+npm run bridge
 ```
 
-Build and preview:
+Then turn on network debugging, either with **Overview > Go wireless** while the phone is connected by USB, or with `adb tcpip 5555`. Choose **Connect by Wi-Fi** and enter the phone's address.
+
+The bridge listens only on your own computer, accepts only TarsierScrcpy pages, and connects only to private network addresses. To allow a copy hosted elsewhere, run `npm run bridge -- --origin https://example.com`.
+
+The pairing-code **Wireless debugging** option in Android 11 and later uses a different, encrypted protocol that is not supported.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Left click, touch | Tap and drag |
+| Right click | Back |
+| Middle click | Home |
+| Wheel | Scroll |
+| Ctrl+V or Cmd+V | Paste into the phone |
+| Drop an APK on the screen | Install it |
+| Drop any other file on the screen | Copy it to Download |
+
+Click the mirrored screen first to send it keyboard input.
+
+## Development
+
+Requires Node.js 22.12 or later.
 
 ```bash
-npm run build
-npm run preview
+npm install
+npm run dev      # start the app
+npm test         # unit tests
+npm run lint
+npm run build    # output in dist/
 ```
 
-See `package.json` and `postinstall` scripts for dependencies and scrcpy-server version details.
+The app is plain JavaScript with Vue 3, Pinia, Vuetify and Vite.
 
----
+```text
+bridge/           Wi-Fi bridge (Node.js)
+src/services/     ADB, scrcpy, recording, packages, files
+src/stores/       Pinia stores: device, mirror, share, settings, ui
+src/components/   Interface
+src/views/        Device view and shared screen view
+tests/            Unit tests
+```
 
-## Contributing & License
+Pushing to `main` tests, builds and publishes to GitHub Pages. To host it under another path, set `BASE_PATH` when building.
 
-PRs welcome: Fork → Branch → Commit → Pull Request  
-License: **[MIT](LICENSE)**
+Sharing uses the public PeerJS signalling server and public STUN servers. Viewers on strict networks may need a TURN relay; see [.env.example](.env.example).
 
-## Acknowledgments
+## License and credits
 
-- [Tango / ya-webadb ecosystem](https://github.com/yume-chan) and **scrcpy** related projects
-- Community contributors and user feedback
+Released under the [Apache License 2.0](LICENSE).
 
----
-
-<p align="center">
-  <b>Open Source Screen Mirroring · Enhanced AI + Multi-device + Performance · <a href="https://www.pandatest.net/device">Try PANDAPERF Free</a></b>
-</p>
+TarsierScrcpy is a modified version of [PandaScrcpy](https://github.com/PandaTestGrid/PandaScrcpy), rewritten in JavaScript with a new interface. It builds on [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile and [Tango](https://github.com/yume-chan/ya-webadb) by yume-chan.
