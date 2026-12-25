@@ -1,6 +1,7 @@
 import { AndroidKeyCode, AndroidKeyEventAction, AndroidKeyEventMeta } from '@yume-chan/scrcpy';
 import { describe, expect, it } from 'vitest';
 import { describeConnectionError, quote } from '@/services/adb';
+import { parseDetailsLine } from '@/services/app-details';
 import { isValidName, joinPath, parentPath } from '@/services/device-files';
 import { parseDeviceInfo } from '@/services/device-info';
 import { KeyboardInjector } from '@/services/keyboard';
@@ -171,5 +172,22 @@ describe('mergeSettings', () => {
     const merged = mergeSettings({ maxFps: 30, audio: 'yes', unknown: 1 });
     expect(merged).toEqual({ ...DEFAULT_SETTINGS, maxFps: 30 });
     expect(mergeSettings(null)).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe('parseDetailsLine', () => {
+  it('reads names and icons', () => {
+    expect(parseDetailsLine('N\tcom.a\t1.2 (3)\tMy App\r')).toEqual([
+      'com.a',
+      { version: '1.2 (3)', label: 'My App' },
+    ]);
+    expect(parseDetailsLine('I\tcom.a\tUklGR')).toEqual([
+      'com.a',
+      { icon: 'data:image/webp;base64,UklGR' },
+    ]);
+  });
+  it('ignores anything else', () => {
+    expect(parseDetailsLine('WARNING: linker')).toBeNull();
+    expect(parseDetailsLine('I\tcom.a\t')).toBeNull();
   });
 });

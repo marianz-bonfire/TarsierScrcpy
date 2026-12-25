@@ -6,7 +6,7 @@
 
 <p align="center">Mirror, control and debug Android devices from your browser.</p>
 
-TarsierScrcpy runs [scrcpy](https://github.com/Genymobile/scrcpy) in a web page. Nothing is installed on the phone, and its screen, apps and files stay between the phone and your browser unless you choose to share.
+TarsierScrcpy runs [scrcpy](https://github.com/Genymobile/scrcpy) in a web page. No app is installed on the phone, and its screen, apps and files stay between the phone and your browser unless you choose to share.
 
 **Open it: <https://marianz-bonfire.github.io/TarsierScrcpy/>**
 
@@ -17,7 +17,7 @@ TarsierScrcpy runs [scrcpy](https://github.com/Genymobile/scrcpy) in a web page.
 | Screen | Low-latency H.264 or H.265 video, device sound, rotation, full screen, display off while mirroring |
 | Control | Mouse, touch, scroll, keyboard, two-way clipboard |
 | Capture | PNG screenshots and lossless-copy MKV recordings with sound |
-| Apps | Search, open, stop, disable, clear, uninstall, export, install (including split APKs) |
+| Apps | Real names and icons in a list or grid; search, open, stop, disable, clear, uninstall, export, install (including split APKs) |
 | Files | Browse, upload, download, rename, delete, create folders |
 | Debugging | ADB shell, live Logcat with search and export, device details, restart menu |
 | Sharing | Send a link so others can watch in their browser, with optional control |
@@ -76,12 +76,14 @@ npm run dev      # start the app
 npm test         # unit tests
 npm run lint
 npm run build    # output in dist/
+npm run build:helper   # only after changing helper/AppDetails.java
 ```
 
-The app is plain JavaScript with Vue 3, Pinia, Vuetify and Vite.
+The app is plain JavaScript with Vue 3, Pinia, Vuetify and Vite. The one exception is `helper/AppDetails.java`: only code running on the phone can read app icons. Its compiled copy is in `src/assets`; rebuilding it needs a JDK (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`).
 
 ```text
 bridge/           Wi-Fi bridge (Node.js)
+helper/           Java program that reads app names and icons on the phone
 src/services/     ADB, scrcpy, recording, packages, files
 src/stores/       Pinia stores: device, mirror, share, settings, ui
 src/components/   Interface

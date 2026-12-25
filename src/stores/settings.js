@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   showTouches: false,
   clipboardSync: true,
   autoReconnect: true,
+  appsView: 'list',
   bridgeUrl: DEFAULT_BRIDGE_URL,
 });
 

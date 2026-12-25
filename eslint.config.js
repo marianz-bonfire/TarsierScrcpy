@@ -15,7 +15,7 @@ export default [
     },
   },
   {
-    files: ['*.config.js', 'bridge/**/*.js', 'tests/**/*.js'],
+    files: ['*.config.js', 'bridge/**/*.js', 'helper/**/*.js', 'tests/**/*.js'],
     languageOptions: { globals: { ...globals.node } },
   },
 ];
