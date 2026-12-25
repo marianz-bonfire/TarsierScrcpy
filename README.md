@@ -8,7 +8,9 @@
 
 TarsierScrcpy runs [scrcpy](https://github.com/Genymobile/scrcpy) in a web page. No app is installed on the phone, and its screen, apps and files stay between the phone and your browser unless you choose to share.
 
-**Open it: <https://marianz-bonfire.github.io/TarsierScrcpy/>**
+**[Open the app](https://marianz-bonfire.github.io/TarsierScrcpy/)** · **[Read the documentation](https://marianz-bonfire.github.io/TarsierScrcpy/docs/index.html)**
+
+![A mirrored phone beside its battery, memory, storage and system details](public/docs/screenshots/overview.webp)
 
 ## Features
 
@@ -22,6 +24,32 @@ TarsierScrcpy runs [scrcpy](https://github.com/Genymobile/scrcpy) in a web page.
 | Debugging | ADB shell, live Logcat with search and export, device details, restart menu |
 | Sharing | Send a link so others can watch in their browser, with optional control |
 | Connection | USB with automatic reconnect, or Wi-Fi through a small local bridge |
+
+## Screenshots
+
+| Home | Connect by Wi-Fi |
+| --- | --- |
+| ![Home screen with the USB and Wi-Fi connection buttons](public/docs/screenshots/home.webp) | ![Dialog asking for the phone's network address](public/docs/screenshots/wifi.webp) |
+
+| Apps as a grid | Apps as a list |
+| --- | --- |
+| ![Grid of apps with their icons](public/docs/screenshots/apps-grid.webp) | ![List of apps with the actions menu open](public/docs/screenshots/apps-list.webp) |
+
+| Install an APK | Files |
+| --- | --- |
+| ![Dialog for choosing APK files to install](public/docs/screenshots/install.webp) | ![Folder on the phone with file sizes and dates](public/docs/screenshots/files.webp) |
+
+| Terminal | Logcat |
+| --- | --- |
+| ![ADB shell showing command output](public/docs/screenshots/terminal.webp) | ![Live system log with filters](public/docs/screenshots/logcat.webp) |
+
+| Share the screen | Watch a shared screen |
+| --- | --- |
+| ![Dialog with the sharing link and viewer count](public/docs/screenshots/share.webp) | ![Shared phone screen as a viewer sees it](public/docs/screenshots/watch.webp) |
+
+| Settings |
+| --- |
+| ![Settings for video, sound and appearance](public/docs/screenshots/settings.webp) |
 
 ## Requirements
 
@@ -84,6 +112,7 @@ The app is plain JavaScript with Vue 3, Pinia, Vuetify and Vite. The one excepti
 ```text
 bridge/           Wi-Fi bridge (Node.js)
 helper/           Java program that reads app names and icons on the phone
+public/docs/      Documentation page and screenshots
 src/services/     ADB, scrcpy, recording, packages, files
 src/stores/       Pinia stores: device, mirror, share, settings, ui
 src/components/   Interface
