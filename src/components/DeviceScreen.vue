@@ -187,7 +187,7 @@ const onDragLeave = (event) => {
       >
         <div v-if="mirror.status === 'starting'" class="cover" role="status">
           <v-progress-circular indeterminate size="36" width="3" />
-          Starting mirroring
+          {{ mirror.step || 'Starting mirroring' }}
         </div>
         <div v-else-if="mirror.status === 'error'" class="cover" role="alert">
           <strong>Mirroring is not running</strong>
@@ -271,6 +271,7 @@ const onDragLeave = (event) => {
   overflow: auto;
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
+  white-space: pre-line;
   opacity: 0.8;
 }
 

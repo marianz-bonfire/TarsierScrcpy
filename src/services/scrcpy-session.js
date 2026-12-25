@@ -1,4 +1,5 @@
-import { AdbScrcpyClient, AdbScrcpyOptions3_3_3 } from '@yume-chan/adb-scrcpy';
+import { AdbNoneProtocolSpawner } from '@yume-chan/adb';
+import { AdbScrcpyClient, AdbScrcpyExitedError, AdbScrcpyOptions3_3_3 } from '@yume-chan/adb-scrcpy';
 import { Int16PcmPlayer } from '@yume-chan/pcm-player';
 import {
   AndroidKeyEventAction,
@@ -16,6 +17,7 @@ import {
   WebGLVideoFrameRenderer,
 } from '@yume-chan/scrcpy-decoder-webcodecs';
 import { InspectStream, ReadableStream, WritableStream } from '@yume-chan/stream-extra';
+import { withTimeout } from '@/utils/timeout';
 import serverUrl from '@/assets/scrcpy-server-v3.3.3?url&no-inline';
 import { KeyboardInjector } from './keyboard';
 import { Recorder } from './recorder';
@@ -26,17 +28,33 @@ const TOUCH_ACTIONS = {
   up: AndroidMotionEventAction.Up,
 };
 
+const DOWNLOAD_LIMIT = 60_000;
+const COPY_LIMIT = 30_000;
+const START_LIMIT = 15_000;
+const CLOSE_LIMIT = 3_000;
+
+/** Some phones never answer on the usual connection or while capturing sound, so try without. */
+const ATTEMPTS = [
+  { step: 'Starting mirroring', options: {} },
+  { step: 'No answer yet, trying another connection', options: { tunnelForward: true } },
+  { step: 'No answer yet, trying without sound', options: { tunnelForward: true, audio: false } },
+];
+
 let serverBinary;
 
-function loadServer() {
-  serverBinary ??= fetch(serverUrl)
+/** Called early as well, so that connecting does not wait for the download. */
+export function loadServer() {
+  serverBinary ??= fetch(serverUrl, { signal: AbortSignal.timeout(DOWNLOAD_LIMIT) })
     .then((response) => {
       if (!response.ok) throw new Error('The scrcpy server could not be downloaded');
       return response.arrayBuffer();
     })
     .catch((error) => {
       serverBinary = undefined;
-      throw error;
+      throw new Error(
+        'Part of the app could not be downloaded. Check your internet connection and try again.',
+        { cause: error }
+      );
     });
   return serverBinary;
 }
@@ -63,7 +81,7 @@ export class ScrcpySession {
   #adb;
   #settings;
   #events;
-  #client;
+  #process;
   #controller;
   #decoder;
   #player;
@@ -73,7 +91,7 @@ export class ScrcpySession {
   #muted = false;
   #log = [];
 
-  /** @param events `onResize`, `onClipboard`, `onRecording` and `onEnd` callbacks */
+  /** @param events `onStep`, `onResize`, `onAudio`, `onClipboard`, `onRecording` and `onEnd` callbacks */
   constructor(adb, settings, events) {
     this.#adb = adb;
     this.#settings = settings;
@@ -97,63 +115,127 @@ export class ScrcpySession {
       await this.#start();
     } catch (error) {
       await this.stop();
-      const detail = error?.output?.join('\n') || this.#log.slice(-3).join('\n');
-      throw new Error(detail || error.message, { cause: error });
+      const problems = this.#log.filter((line) => /ERROR|WARN|Exception|denied/i.test(line));
+      const detail = (problems.length ? problems : this.#log).slice(-4).join('\n');
+      const reason = error instanceof AdbScrcpyExitedError ? 'Mirroring stopped on the phone.' : error.message;
+      throw new Error([reason, detail].filter(Boolean).join('\n'), { cause: error });
     }
   }
 
   async #start() {
+    this.#events.onStep?.('Downloading the mirroring server');
     const server = await loadServer();
-    await AdbScrcpyClient.pushServer(
-      this.#adb,
-      new ReadableStream({
-        start(controller) {
-          controller.enqueue(new Uint8Array(server));
-          controller.close();
-        },
-      })
-    );
     if (this.#stopped) return;
 
-    const s = this.#settings;
-    this.#client = await AdbScrcpyClient.start(
-      this.#adb,
-      DefaultServerPath,
-      new AdbScrcpyOptions3_3_3({
-        scid: ScrcpyInstanceId.random(),
-        videoCodec: s.videoCodec,
-        videoBitRate: s.videoBitRate * 1_000_000,
-        maxSize: s.maxSize,
-        maxFps: s.maxFps,
-        audio: s.audio,
-        audioCodec: 'raw',
-        stayAwake: s.stayAwake,
-        showTouches: s.showTouches,
-        clipboardAutosync: s.clipboardSync,
-        logLevel: 'info',
-      })
-    );
-    const client = this.#client;
+    const { client, video } = await this.#launch(server);
+    if (this.#stopped) return void client?.close().catch(() => {});
+
     this.#controller = client.controller;
     this.#keyboard = new KeyboardInjector(this.#controller);
-
-    client.output
-      .pipeTo(new WritableStream({ write: (line) => void this.#log.push(line) }))
-      .catch(() => {});
     client.exited.then(
       () => this.#handleEnd(),
       () => this.#handleEnd()
     );
 
-    const video = await client.videoStream;
     this.#startVideo(video);
     // Audio is optional: older or locked phones refuse it, and mirroring goes on.
     client.audioStream?.then((audio) => this.#startAudio(audio)).catch(() => {});
     this.#startClipboard(client.clipboard);
-
-    if (this.#stopped) await client.close();
   }
 
+  async #copyServer(server) {
+    this.#events.onStep?.('Copying the mirroring server to the phone');
+    await withTimeout(
+      AdbScrcpyClient.pushServer(
+        this.#adb,
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(server));
+            controller.close();
+          },
+        })
+      ),
+      COPY_LIMIT,
+      'Copying the mirroring server to the phone took too long. Reconnect the phone and try again.'
+    );
+  }
+
+  async #launch(server) {
+    let failure;
+    for (const { step, options } of ATTEMPTS) {
+      // Every time, because the server deletes its own file once it runs.
+      await this.#copyServer(server);
+      if (this.#stopped) return {};
+      this.#events.onStep?.(step);
+      this.#log = [];
+      const attempt = this.#connect(options);
+      try {
+        return await withTimeout(attempt, START_LIMIT, 'The phone did not start mirroring in time.');
+      } catch (error) {
+        // A late answer from an abandoned attempt must not keep running on the phone.
+        attempt.then(({ client }) => client.close()).catch(() => {});
+        await this.#killProcess();
+        failure = error;
+      }
+    }
+    if (failure instanceof AdbScrcpyExitedError) throw failure;
+    throw new Error('The phone did not start mirroring in time.', { cause: failure });
+  }
+
+  async #connect(overrides) {
+    const s = this.#settings;
+    const client = await AdbScrcpyClient.start(
+      this.#adb,
+      DefaultServerPath,
+      new AdbScrcpyOptions3_3_3(
+        {
+          scid: ScrcpyInstanceId.random(),
+          videoCodec: s.videoCodec,
+          videoBitRate: s.videoBitRate * 1_000_000,
+          maxSize: s.maxSize,
+          maxFps: s.maxFps,
+          audio: s.audio,
+          audioCodec: 'raw',
+          stayAwake: s.stayAwake,
+          showTouches: s.showTouches,
+          clipboardAutosync: s.clipboardSync,
+          logLevel: 'info',
+          ...overrides,
+        },
+        { spawner: new AdbNoneProtocolSpawner((command) => this.#spawn(command)) }
+      )
+    );
+    // Unread output would block the connection. It is already logged by `#spawn`.
+    client.output.pipeTo(new WritableStream({ write() {} })).catch(() => {});
+    client.audioStream?.catch(() => {});
+    return { client, video: await client.videoStream };
+  }
+
+  /** Start the server and keep what it prints, even when it never connects. */
+  async #spawn(command) {
+    const process = await this.#adb.subprocess.noneProtocol.spawn(command);
+    this.#process = process;
+    const decoder = new TextDecoder();
+    const output = process.output.pipeThrough(
+      new InspectStream((chunk) => {
+        const lines = decoder.decode(chunk, { stream: true }).split('\n');
+        this.#log.push(...lines.map((line) => line.trim()).filter(Boolean));
+      })
+    );
+    return {
+      stdin: process.stdin,
+      output,
+      exited: process.exited,
+      kill: () => process.kill(),
+    };
+  }
+
+  /** Never waits long, so a phone that stopped answering cannot freeze the app. */
+  async #killProcess() {
+    const process = this.#process;
+    this.#process = undefined;
+    if (process) await withTimeout(process.kill(), CLOSE_LIMIT).catch(() => {});
+  }
   #startVideo(video) {
     const codec = video.metadata.codec ?? ScrcpyVideoCodecId.H264;
     const renderer = WebGLVideoFrameRenderer.isSupported
@@ -221,7 +303,7 @@ export class ScrcpySession {
     if (this.recording) this.#recorder.stop();
     this.#player?.stop().catch(() => {});
     this.#decoder?.dispose();
-    await this.#client?.close().catch(() => {});
+    await this.#killProcess();
   }
 
   /* ---------- Input ---------- */

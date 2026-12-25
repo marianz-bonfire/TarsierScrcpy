@@ -1,4 +1,4 @@
-import { ScrcpySession } from '@/services/scrcpy-session';
+import { loadServer, ScrcpySession } from '@/services/scrcpy-session';
 import { downloadBlob } from '@/utils/files';
 import { timestampedName } from '@/utils/format';
 import { defineStore } from 'pinia';
@@ -16,6 +16,7 @@ export const useMirrorStore = defineStore('mirror', () => {
   const session = shallowRef(null);
   const status = ref('idle');
   const error = ref('');
+  const step = ref('');
   const size = ref({ width: 0, height: 0 });
   const stats = ref({ fps: 0, bitRate: 0 });
   const hasAudio = ref(false);
@@ -29,6 +30,9 @@ export const useMirrorStore = defineStore('mirror', () => {
 
   let timer;
   let runId = 0;
+
+  // Fetched ahead of time. A failure is reported when mirroring starts.
+  loadServer().catch(() => {});
 
   // Mirroring follows the connection.
   watch(
@@ -55,6 +59,9 @@ export const useMirrorStore = defineStore('mirror', () => {
         adb,
         { ...settings.$state },
         {
+          onStep: (text) => {
+            if (isCurrent()) step.value = text;
+          },
           onResize: (width, height) => {
             if (isCurrent()) size.value = { width, height };
           },
@@ -107,6 +114,7 @@ export const useMirrorStore = defineStore('mirror', () => {
     session.value = null;
     status.value = 'idle';
     error.value = '';
+    step.value = '';
     size.value = { width: 0, height: 0 };
     stats.value = { fps: 0, bitRate: 0 };
     hasAudio.value = false;
@@ -175,6 +183,7 @@ export const useMirrorStore = defineStore('mirror', () => {
     status,
     running,
     error,
+    step,
     size,
     stats,
     hasAudio,
