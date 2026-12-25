@@ -36,3 +36,19 @@ export function fileStream(file, onProgress) {
     })
   );
 }
+
+const KINDS = {
+  image: 'jpg jpeg png gif webp heic heif avif bmp svg dng',
+  video: 'mp4 mkv webm mov avi 3gp m4v ts',
+  audio: 'mp3 m4a aac ogg opus flac wav amr mid',
+  document: 'pdf txt md doc docx xls xlsx ppt pptx csv json xml html log epub',
+  archive: 'zip rar 7z tar gz xz bz2',
+  app: 'apk apks apkm xapk aab',
+};
+const KIND_BY_EXTENSION = new Map(
+  Object.entries(KINDS).flatMap(([kind, list]) => list.split(' ').map((ext) => [ext, kind]))
+);
+
+/** Broad type of a file, judged by its extension. */
+export const fileKind = (name) =>
+  KIND_BY_EXTENSION.get(name.match(/[^.]\.([^.]+)$/)?.[1].toLowerCase()) ?? 'other';

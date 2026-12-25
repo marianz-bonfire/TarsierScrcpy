@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clientToNormalized } from '@/utils/coords';
+import { fileKind } from '@/utils/files';
 import { formatBytes, formatDuration, formatUptime, timestampedName } from '@/utils/format';
 
 describe('clientToNormalized', () => {
@@ -33,5 +34,14 @@ describe('format', () => {
     expect(timestampedName('shot', 'Pixel 9/Pro', 'png', date)).toBe(
       'shot_Pixel_9_Pro_20260105_090807.png'
     );
+  });
+});
+
+describe('fileKind', () => {
+  it('uses the extension', () => {
+    expect(fileKind('a.JPG')).toBe('image');
+    expect(fileKind('b.tar.gz')).toBe('archive');
+    expect(fileKind('README')).toBe('other');
+    expect(fileKind('.zip')).toBe('other');
   });
 });

@@ -4,7 +4,20 @@ import { readDeviceInfo } from '@/services/device-info';
 import { useDeviceStore } from '@/stores/device';
 import { useUiStore } from '@/stores/ui';
 import { formatBytes, formatUptime } from '@/utils/format';
-import { mdiRefresh, mdiWifi } from '@mdi/js';
+import {
+  mdiApps,
+  mdiBattery,
+  mdiBatteryCharging,
+  mdiBrightness6,
+  mdiCellphone,
+  mdiCodeTags,
+  mdiCogOutline,
+  mdiHarddisk,
+  mdiInformationOutline,
+  mdiMemory,
+  mdiRefresh,
+  mdiWifi,
+} from '@mdi/js';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 const props = defineProps({ active: Boolean });
@@ -46,6 +59,7 @@ const gauges = computed(() => {
   return [
     {
       label: 'Battery',
+      icon: /^charging|full/i.test(battery.status) ? mdiBatteryCharging : mdiBattery,
       percent: battery.level,
       detail: [battery.status, battery.temperature !== undefined && `${battery.temperature} °C`]
         .filter(Boolean)
@@ -54,12 +68,14 @@ const gauges = computed(() => {
     },
     {
       label: 'Memory',
+      icon: mdiMemory,
       percent: memory?.percent,
       detail: used(memory),
       color: memory?.percent >= 90 ? 'warning' : 'primary',
     },
     {
       label: 'Storage',
+      icon: mdiHarddisk,
       percent: storage?.percent,
       detail: used(storage),
       color: storage?.percent >= 90 ? 'error' : 'primary',
@@ -106,12 +122,12 @@ const sections = computed(() => {
 });
 
 const shortcuts = [
-  { title: 'Settings', action: 'android.settings.SETTINGS' },
-  { title: 'Developer options', action: 'android.settings.APPLICATION_DEVELOPMENT_SETTINGS' },
-  { title: 'Wi-Fi', action: 'android.settings.WIFI_SETTINGS' },
-  { title: 'Display', action: 'android.settings.DISPLAY_SETTINGS' },
-  { title: 'Apps', action: 'android.settings.APPLICATION_SETTINGS' },
-  { title: 'About phone', action: 'android.settings.DEVICE_INFO_SETTINGS' },
+  { title: 'Settings', icon: mdiCogOutline, action: 'android.settings.SETTINGS' },
+  { title: 'Developer options', icon: mdiCodeTags, action: 'android.settings.APPLICATION_DEVELOPMENT_SETTINGS' },
+  { title: 'Wi-Fi', icon: mdiWifi, action: 'android.settings.WIFI_SETTINGS' },
+  { title: 'Display', icon: mdiBrightness6, action: 'android.settings.DISPLAY_SETTINGS' },
+  { title: 'Apps', icon: mdiApps, action: 'android.settings.APPLICATION_SETTINGS' },
+  { title: 'About phone', icon: mdiInformationOutline, action: 'android.settings.DEVICE_INFO_SETTINGS' },
 ];
 
 async function openSettings(action) {
@@ -150,9 +166,39 @@ async function goWireless() {
         </div>
       </div>
       <div v-else class="overview">
+        <header class="identity">
+          <span class="identity-icon"><v-icon :icon="mdiCellphone" size="28" /></span>
+          <div class="identity-text">
+            <h1 class="truncate name">{{ info.brand }} {{ info.model }}</h1>
+            <div class="muted">
+              Android {{ info.androidVersion }}, connected by
+              {{ device.current?.type === 'usb' ? 'USB' : 'Wi-Fi' }}
+            </div>
+          </div>
+          <v-btn
+            v-if="device.current?.type === 'usb'"
+            variant="tonal"
+            color="primary"
+            :prepend-icon="mdiWifi"
+            @click="goWireless"
+          >
+            Go wireless
+          </v-btn>
+          <v-btn
+            :icon="mdiRefresh"
+            :loading="loading"
+            variant="text"
+            size="small"
+            aria-label="Refresh"
+            title="Refresh"
+            @click="refresh"
+          />
+        </header>
+
         <div class="gauges">
-          <div v-for="gauge in gauges" :key="gauge.label">
+          <div v-for="gauge in gauges" :key="gauge.label" class="card">
             <div class="gauge-head">
+              <v-icon :icon="gauge.icon" :color="gauge.color" size="20" />
               <span class="muted">{{ gauge.label }}</span>
               <strong>{{ gauge.percent }}%</strong>
             </div>
@@ -167,40 +213,23 @@ async function goWireless() {
           </div>
         </div>
 
-        <div class="actions">
-          <v-btn
-            v-for="item in shortcuts"
-            :key="item.action"
-            variant="tonal"
-            size="small"
-            @click="openSettings(item.action)"
-          >
-            {{ item.title }}
-          </v-btn>
-          <v-btn
-            v-if="device.current?.type === 'usb'"
-            variant="tonal"
-            size="small"
-            color="primary"
-            :prepend-icon="mdiWifi"
-            @click="goWireless"
-          >
-            Go wireless
-          </v-btn>
-          <v-btn
-            :icon="mdiRefresh"
-            :loading="loading"
-            variant="text"
-            size="small"
-            density="comfortable"
-            aria-label="Refresh"
-            title="Refresh"
-            @click="refresh"
-          />
-        </div>
-
+        <section>
+          <h2>Open on the phone</h2>
+          <div class="actions">
+            <v-btn
+              v-for="item in shortcuts"
+              :key="item.action"
+              variant="tonal"
+              size="small"
+              :prepend-icon="item.icon"
+              @click="openSettings(item.action)"
+            >
+              {{ item.title }}
+            </v-btn>
+          </div>
+        </section>
         <div class="sections">
-          <section v-for="section in sections" :key="section.title">
+          <section v-for="section in sections" :key="section.title" class="card">
             <h2>{{ section.title }}</h2>
             <dl>
               <div v-for="[label, value] in section.rows" :key="label">
@@ -218,24 +247,67 @@ async function goWireless() {
 <style scoped>
 .overview {
   display: grid;
-  gap: 28px;
-  padding: 24px;
+  gap: 20px;
+  padding: 20px;
+}
+
+.identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.identity-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: rgba(var(--v-theme-primary), 0.14);
+  color: rgb(var(--v-theme-primary));
+}
+
+.identity-text {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+
+.name::first-letter {
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgb(var(--v-theme-background));
 }
 
 .gauges {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 24px;
+  gap: 12px;
 }
 
 .gauge-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  margin-bottom: 6px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
 .gauge-head strong {
+  margin-left: auto;
   font-size: 1.375rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -256,11 +328,11 @@ async function goWireless() {
 .sections {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-  gap: 28px 40px;
+  gap: 12px;
 }
 
 h2 {
-  margin: 0 0 4px;
+  margin: 0 0 8px;
   font-size: 0.9375rem;
   font-weight: 600;
 }
@@ -276,6 +348,11 @@ dl > div {
   gap: 12px;
   padding: 8px 0;
   border-bottom: 1px solid var(--line);
+}
+
+dl > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 dd {

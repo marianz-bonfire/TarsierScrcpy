@@ -13,14 +13,20 @@ import {
 } from '@/services/device-files';
 import { useDeviceStore } from '@/stores/device';
 import { useUiStore } from '@/stores/ui';
-import { downloadBlob } from '@/utils/files';
+import { downloadBlob, fileKind } from '@/utils/files';
 import { formatBytes, formatDate } from '@/utils/format';
 import {
+  mdiAndroid,
   mdiArrowUp,
   mdiDotsVertical,
+  mdiFileDocumentOutline,
+  mdiFileImageOutline,
+  mdiFileMusicOutline,
   mdiFileOutline,
+  mdiFileVideoOutline,
   mdiFolder,
   mdiFolderPlusOutline,
+  mdiFolderZipOutline,
   mdiHomeOutline,
   mdiRefresh,
   mdiUpload,
@@ -31,6 +37,17 @@ defineProps({ active: Boolean });
 
 const device = useDeviceStore();
 const ui = useUiStore();
+
+const KIND_ICONS = {
+  image: mdiFileImageOutline,
+  video: mdiFileVideoOutline,
+  audio: mdiFileMusicOutline,
+  document: mdiFileDocumentOutline,
+  archive: mdiFolderZipOutline,
+  app: mdiAndroid,
+};
+const iconFor = (item) =>
+  item.isFolder ? mdiFolder : (KIND_ICONS[fileKind(item.name)] ?? mdiFileOutline);
 
 const path = ref(HOME);
 const address = ref(HOME);
@@ -227,7 +244,7 @@ const activate = (item) => (item.isFolder ? open(item.path) : download(item));
             @click="activate(item)"
           >
             <v-icon
-              :icon="item.isFolder ? mdiFolder : mdiFileOutline"
+              :icon="iconFor(item)"
               :color="item.isFolder ? 'accent' : 'secondary'"
               size="22"
             />
